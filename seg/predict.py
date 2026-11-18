@@ -1,4 +1,8 @@
-"""Run a checkpoint on unlabeled images: writes <stem>.png (class ids) and <stem>_vis.jpg (overlay)."""
+"""Run a checkpoint on unlabeled images: writes <stem>.png (class ids) and <stem>_vis.jpg (overlay).
+
+<stem>.png looks black (pixel = class id 0..N) and is for code: same format as store masks,
+so it can be scored against labels or used downstream. Look at _vis.jpg instead.
+"""
 from pathlib import Path
 
 import cv2
