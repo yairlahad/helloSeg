@@ -1,0 +1,21 @@
+run_name: baseline
+seed: 42
+
+data:
+  root: data                      # data store, see seg/store.py; test = <root>/test
+  split:                          # <source>/<recording> from <root>/sources.csv
+    train: [oranges_brn_frt_leaf_arm/link_1, oranges_brn_frt_leaf_arm/link_2, oranges_brn_frt_leaf_arm/link_3, oranges_brn_frt_leaf_arm/link_5, oranges_brn_frt_leaf_arm/link_6]
+    val: [oranges_brn_frt_leaf_arm/link_7]
+  size: [480, 640]                # H, W (divisible by 32)
+  ignore_index: 255
+
+model:
+  arch: Unet                      # Unet, UnetPlusPlus, DeepLabV3Plus, FPN, ...
+  encoder: resnet34
+  weights: imagenet               # or null
+
+train:
+  epochs: 50
+  batch_size: 8
+  lr: 3.0e-4
+  workers: 4
