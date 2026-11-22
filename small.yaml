@@ -1,0 +1,20 @@
+run_name: smoke
+seed: 42
+fruit: apples                     # domain: store = <data.root>/<fruit>, one model per fruit
+
+data:
+  root: data                      # stores live in <root>/<fruit>, see seg/store.py
+  size: [480, 640]                # H, W (divisible by 32)
+  ignore_index: 255
+
+model:
+  arch: Unet                      # Unet, UnetPlusPlus, DeepLabV3Plus, FPN, ...
+  encoder: resnet18
+  weights: imagenet               # or null
+
+train:
+  epochs: 2
+  batch_size: 8
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  workers: 4

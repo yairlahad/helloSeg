@@ -20,7 +20,7 @@ def run(cfg):
     total = counts.sum()
     print("\nclass pixel share:")
     for v in np.nonzero(counts)[0]:
-        name = classes[v] if v < len(classes) else ("ignore" if v == d.get("ignore_index", 255) else "!! UNKNOWN")
+        name = classes[v] if v < len(classes) else ("ignore" if v == d["ignore_index"] else "!! UNKNOWN")
         print(f"  {v:3d} {name:20s} {counts[v] / total:7.2%}")
     for b in bad:
         print("  " + b)

@@ -3,7 +3,3 @@ runs/
 preds/
 __pycache__/
 *.pt
-
-# local config variants; only config.yaml is tracked (each run saves its own in runs/)
-/*.yaml
-!/config.yaml

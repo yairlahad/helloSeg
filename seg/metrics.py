@@ -24,9 +24,9 @@ class ConfMat:
 
 
 @torch.no_grad()
-def evaluate(model, loader, n, ignore_index, dev):
+def evaluate(model, loader, cfg, dev):
     model.eval()
-    cm = ConfMat(n, ignore_index)
+    cm = ConfMat(len(cfg["classes"]), cfg["data"]["ignore_index"])
     for x, y in loader:
         with torch.autocast(dev.type, enabled=dev.type == "cuda"):
             pred = model(x.to(dev)).argmax(1)

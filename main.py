@@ -1,19 +1,19 @@
 """Segmentation pipeline. Run all steps or any subset:
 
-    python main.py                                   # inspect, train, test
-    python main.py --steps train test
-    python main.py --steps test --ckpt runs/x/best.pt
-    python main.py --steps predict --input imgs/
+    python3 main.py                                  # inspect, train, test
+    python3 main.py --steps train test
+    python3 main.py --steps test --ckpt runs/x/best.pt
+    python3 main.py --steps predict --input imgs/
 
 Data flow:
-    data store (seg/store.py, filled by tools/import_data.py) ─ images, masks, classes, sources
-    config.yaml ─ data root, train/val recordings, model, train params
+    data/<fruit> store (seg/store.py, filled by tools/import_data.py) ─ images, masks, classes, split
+    config.yaml ─ fruit, data root, model, train params
       inspect   store + split ──> split sizes, class histogram
       train     train/val     ──> data.make_loaders ──> model.build_model ──> runs/<name>_<time>/best.pt
       test      best.pt + store test/ ──> per-class IoU, mIoU
       predict   best.pt + image folder ──> class-id masks + overlays
 
-Reproduce a run: python3 main.py -c runs/<name>_<time>/config.yaml
+Reproduce a run: python3 main.py -c runs/<fruit>_<name>_<time>/config.yaml
 """
 import argparse
 from pathlib import Path
@@ -28,7 +28,7 @@ def main():
     args = parse_args()
     timing.VERBOSE = args.verbose
     cfg = load_cfg(args.config)
-    latest = sorted(Path("runs").glob(f"{cfg['run_name']}_*/best.pt"))
+    latest = sorted(Path("runs").glob(f"{cfg['fruit']}_{cfg['run_name']}_*/best.pt"))
     ckpt = args.ckpt or (latest[-1] if latest else None)
     if not ckpt and "train" not in args.steps and {"test", "predict"} & set(args.steps):
         raise SystemExit("no checkpoint: pass --ckpt or train first")
@@ -51,7 +51,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("-c", "--config", default="config.yaml")
     p.add_argument("--steps", nargs="+", choices=STEPS, default=["inspect", "train", "test"])
-    p.add_argument("--ckpt", help="default: newest runs/<run_name>_*/best.pt")
+    p.add_argument("--ckpt", help="default: newest runs/<fruit>_<run_name>_*/best.pt")
     p.add_argument("--split", default="test", help="split for the test step")
     p.add_argument("--input", help="image folder for predict")
     p.add_argument("--out", default="preds")

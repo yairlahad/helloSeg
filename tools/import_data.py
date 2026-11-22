@@ -1,14 +1,14 @@
-"""Append one raw data drop to the data store (layout: seg/store.py).
+"""Append one raw data drop to a fruit's data store (layout: seg/store.py).
 
-    python3 -m tools.import_data SRC --root data --source NAME [--sub DIR] [--test REC ...]
+    python3 -m tools.import_data SRC --fruit FRUIT --source NAME [--sub DIR] [--val REC ...] [--test REC ...]
 
 SRC is a folder or a zip. A frame is a folder holding the image file and the mask file
 (--image / --mask, exact names; other files are ignored). Its recording is the frame folder's
 parent path relative to SRC/--sub.
 
-Each recording gets the next contiguous IDs and one row in sources.csv. Recordings named in
---test go to test/, the rest to the train/val pool. An image already in the store (same bytes)
-is skipped; one already on the other side (pool vs test) aborts before anything is written.
+Each image gets the next ID and one row in sources.csv. Recordings named in --val / --test
+get that part, the rest are train. An image already in the store (same bytes) is skipped;
+one already in a different part aborts before anything is written.
 """
 import argparse
 import hashlib
@@ -48,48 +48,48 @@ def sha(b):
     return hashlib.sha1(b).hexdigest()
 
 
-def store_hashes(root):
+def store_hashes(root, rows):
     """{image hash: part} for every image already in the store."""
-    return {sha(p.read_bytes()): part for part in store.PARTS
-            if store.images_dir(root, part).is_dir() for p in store.images_dir(root, part).iterdir()}
+    return {sha(store.image_file(root, r).read_bytes()): r["part"] for r in rows}
 
 
-def check_classes(root, rel, read, name):
-    """The store has one classes.json; the drop's own must match it."""
-    target = store.classes_path(root)
+def check_classes(data_root, rel, read, name):
+    """All fruits share one classes.json; the drop's own, if any, must match it."""
+    target = store.classes_path(data_root)
     found = json.loads(read(name)) if name in rel else None
-    if target.exists():
-        if found is not None and found != json.loads(target.read_text()):
-            sys.exit(f"{name} differs from {target}")
-    elif found is None:
-        sys.exit(f"no {name} in the drop and no {target}")
-    else:
+    if not target.exists():
+        if found is None:
+            sys.exit(f"no {name} in the drop and no {target}")
         target.write_text(json.dumps(found, indent=2))
+    elif found is not None and found != json.loads(target.read_text()):
+        sys.exit(f"{name} differs from {target}")
 
 
 def main():
     a = parse_args()
-    root = Path(a.root)
+    root = store.root_of(a.root, a.fruit)
     root.mkdir(parents=True, exist_ok=True)
     rel, read = open_src(a.src, a.sub)
-    check_classes(root, rel, read, a.classes)
+    check_classes(a.root, rel, read, a.classes)
 
     recs = find_frames(rel, a.image, a.mask)
     if not recs:
         sys.exit(f"no frame folders with {a.image} + {a.mask}")
-    if missing := set(a.test) - recs.keys():
-        sys.exit(f"--test recordings not found: {sorted(missing)}")
+    if missing := (set(a.val) | set(a.test)) - recs.keys():
+        sys.exit(f"--val/--test recordings not found: {sorted(missing)}")
+    if both := set(a.val) & set(a.test):
+        sys.exit(f"recordings in both --val and --test: {sorted(both)}")
 
     rows = store.read_sources(root)
-    known = {store.recording_key(r) for r in rows}
-    next_id = max((int(r["last_id"]) for r in rows), default=0) + 1
+    next_id = max((int(r["id"]) for r in rows), default=0) + 1
+    known = {(r["source"], r["recording"]) for r in rows}
 
-    seen, todo = store_hashes(root), []
+    seen, todo = store_hashes(root, rows), []
     for rec, frames in recs.items():
-        if f"{a.source}/{rec}" in known:
+        if (a.source, rec) in known:  # keeps its part, so a re-run needs no --val/--test
             print(f"skip {a.source}/{rec}: already imported")
             continue
-        part, keep = ("test" if rec in a.test else "pool"), []
+        part, keep = ("test" if rec in a.test else "val" if rec in a.val else "train"), []
         for ip, mp in frames:
             h = sha(read(ip))
             if seen.get(h, part) != part:
@@ -99,6 +99,8 @@ def main():
                 keep.append((ip, mp))
         if keep:
             todo.append((rec, part, keep))
+        else:
+            print(f"skip {a.source}/{rec}: already in the store")
 
     for rec, part, keep in todo:
         imgs, masks = store.images_dir(root, part), store.masks_dir(root, part)
@@ -109,21 +111,24 @@ def main():
             s = store.stem(next_id)
             (imgs / f"{s}{PurePosixPath(ip).suffix.lower()}").write_bytes(read(ip))
             (masks / f"{s}.png").write_bytes(read(mp))
+            rows.append({"id": next_id, "part": part, "source": a.source, "recording": rec, "frame": ip})
             next_id += 1
-        store.append_sources(root, [{"source": a.source, "recording": rec, "first_id": first, "last_id": next_id - 1}])
+        store.write_sources(root, rows)
         print(f"{a.source}/{rec}: {len(keep)} frames -> {part}, ids {first}-{next_id - 1}")
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("src", help="raw folder or zip")
-    p.add_argument("--root", required=True, help="data store")
+    p.add_argument("--fruit", required=True, help="store = <root>/<fruit>")
+    p.add_argument("--root", default="data")
     p.add_argument("--source", required=True, help="name of this drop")
     p.add_argument("--sub", help="folder inside src to import")
     p.add_argument("--image", default="original.png")
     p.add_argument("--mask", default="seg.png", help="class-id PNG")
     p.add_argument("--classes", default="classes.json", help="path inside src/sub")
-    p.add_argument("--test", nargs="*", default=[], help="recordings that go to test/")
+    p.add_argument("--val", nargs="*", default=[], help="recordings that go to val")
+    p.add_argument("--test", nargs="*", default=[], help="recordings that go to test")
     a = p.parse_args()
     if not a.mask.lower().endswith(".png"):
         p.error("--mask must be a PNG")
