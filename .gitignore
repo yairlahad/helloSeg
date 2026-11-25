@@ -1,5 +1,4 @@
 data/
 runs/
-preds/
 __pycache__/
 *.pt

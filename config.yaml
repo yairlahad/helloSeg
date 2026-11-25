@@ -13,7 +13,7 @@ model:
   weights: imagenet               # or null
 
 train:
-  epochs: 2
+  epochs: 10
   batch_size: 8
   lr: 3.0e-4
   weight_decay: 1.0e-4

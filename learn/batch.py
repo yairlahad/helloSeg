@@ -8,35 +8,31 @@ No augmentation, so x is the file as on disk. Val/test images (not trained on) a
 """
 import math
 import sys
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import torch
 from matplotlib.patches import Patch
 
-from seg import load_cfg, store
+from seg import load_cfg, runs, store
 from seg.data import read_image, read_mask, transforms
 from seg.metrics import ConfMat
 from seg.model import build_model
 
 
 def show_sample(i, run=None):
-    if not run:
-        fruit = load_cfg("config.yaml")["fruit"]
-        run = sorted(Path("runs").glob(f"{fruit}_*/best.pt"), key=lambda p: p.stat().st_mtime)[-1].parent
-    run = Path(run)
-    cfg = load_cfg(run / "config.yaml")
+    run = run or runs.latest(load_cfg("config.yaml")["fruit"])
+    cfg = load_cfg(runs.config_file(run))
     root, names = cfg["store"], cfg["classes"]
     row = store.source_of(root, i)
     img = read_image(store.image_file(root, row))
     mask = read_mask(store.mask_file(root, row))
     print(f"image    {store.stem(int(i))}  ({cfg['fruit']}: {row['source']}/{row['frame']}, {row['part']} split)")
-    print(f"weights  {run}/best.pt")
+    print(f"weights  {runs.best_ckpt(run)}")
 
     out = transforms(cfg, train=False)(image=img, mask=mask)
     x, y = out["image"], out["mask"].long()
     with torch.no_grad():
-        logits = build_model(cfg, run / "best.pt").eval()(x[None])[0]
+        logits = build_model(cfg, runs.best_ckpt(run)).eval()(x[None])[0]
     pred = logits.argmax(0)
     print(f"x        {tuple(x.shape)}  input: 3 colour channels x H x W")
     print(f"y        {tuple(y.shape)}  mask: one class id per pixel")
